@@ -11,6 +11,12 @@ thornox:{name:'Grovebreaker',stat:'ATK',power:1.18,shield:.15,desc:'A powerful a
 sparkip:{name:'Flashbound',stat:'ATK',power:1.02,shield:.45,shieldTurns:1,desc:'Dash through the target and evade part of its counter.'},
 mirejaw:{name:'Bog Bubble',stat:'SPATK',power:.9,dot:5,dotTurns:3,desc:'A stubborn bubble keeps hurting for three ticks.'},
 frostloom:{name:'Crystal Bloom',stat:'SPATK',power:1,weaken:.12,shield:.2,desc:'Crystal petals cushion damage and dull enemy strikes.'},
+graveclaw:{name:'Catacomb Rake',stat:'ATK',power:1.03,dot:4,desc:'Bone claws leave a lingering mark.'},
+thornmaw:{name:'Briar Lock',stat:'ATK',power:1,shield:.28,weaken:.12,desc:'Roots brace the guardian and entangle its foe.'},
+depthstalker:{name:'Grasping Current',stat:'SPATK',power:1.08,drain:.12,desc:'A deep current steals back some HP.'},
+mistwraith:{name:'Veil Echo',stat:'SPATK',power:1.07,weaken:.25,desc:'An echo weakens the next attacks.'},
+emberhorn:{name:'Basalt Stampede',stat:'ATK',power:1.18,dot:5,desc:'A charging horn leaves molten footprints.'},
+skyreaver:{name:'Wingblade Tempest',stat:'ATK',power:1.15,shield:.22,shieldTurns:1,desc:'Wing blades sweep the arena before a defensive climb.'},
 hollowherald:{name:'Oathfall',stat:'SPATK',power:1.15,weaken:.16,desc:'The shattered crown sends a ring of dark force through the arena.'},
 hollowyrm:{name:'Hollow Spiral',stat:'SPATK',power:1.12,drain:.18,desc:'A spiralling ribbon of shadow steals back some HP.'}
 };
@@ -35,7 +41,7 @@ function forPet(p){const species=p?.species||p?.id||'lantern',base=SPECIES[speci
 for(const [i,e]of types.entries())for(const key of ['heal','shield','weaken','dot','drain','focus'])move[key]=(move[key]||0)+(ELEMENTS[e][key]||0)*(i?.5:1);
 for(const [key,cap]of Object.entries({heal:.18,shield:.6,weaken:.35,dot:9,drain:.3,focus:1}))move[key]=Math.min(cap,move[key]||0);
 move.dot=Math.round(move.dot);move.focus=Math.floor(move.focus);move.color=ELEMENTS[types[0]].color;move.accent=ELEMENTS[types[1]||types[0]].color;move.glyph=ELEMENTS[types[0]].glyph;move.bonuses=types.map((e,i)=>e+': '+ELEMENTS[e].label+(i?' (half strength)':''));return move;}
-function forEnemy(m){return forPet({species:m.id,element:m.id==='mirejaw'?'Mud':m.kind});}
+function forEnemy(m){return forPet({species:m.id,element:m.id==='mirejaw'?'Mud':m.kind,secondary:m.secondary});}
 const blank=()=>({shield:0,shieldTurns:0,weaken:0,weakenTurns:0,dot:0,dotTurns:0});
 function state(b){return b.skills||(b.skills={readyAt:0,player:blank(),enemy:blank(),healed:0,taken:0,dealt:0,enemyHealed:0});}
 function remaining(b){return Math.max(0,(b?.skills?.readyAt||0)-(b?.turn||0));}

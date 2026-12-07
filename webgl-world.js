@@ -144,8 +144,44 @@ function baseMonster(m,x,z,t,id='lantern',color='#b49bcf',scale=1,pose='idle'){
  if(id==='lantern'){m.cone(x,y+.2*scale,z,.4*scale,.6*scale,'#d0b8e9',7);m.sphere(x,y+.18*scale,z+.4*scale,.17*scale,.24*scale,.08*scale,'#fff0b9');}
  if(id==='mirejaw')m.cone(x,y,z-.7*scale,.25*scale,.6*scale,'#547f73',5);
 }
+function trialGuardian(m,x,z,t,id,color,pose){
+ const phase=Number(pose)||1,bob=Math.sin(t*(1+phase*.35))*.14;
+ const core=phase===3?'#ffad70':'#fff1b6', side=[-1,1];
+ const ball=(dx,y,dz,rx,ry,rz,c)=>m.sphere(x+dx,y,z+dz,rx,ry,rz,c);
+ const box=(dx,y,dz,w,h,d,c)=>m.box(x+dx,y,z+dz,w,h,d,c);
+ const point=(dx,y,dz,r,h,c)=>m.cone(x+dx,y,z+dz,r,h,c,5);
+ const wing=(a,b,c,col)=>m.triangle([x+a[0],a[1],z+a[2]],[x+b[0],b[1],z+b[2]],[x+c[0],c[1],z+c[2]],col);
+ switch(id){
+ case 'graveclaw':
+  ball(0,.8,-.3,1.08,.6,1.3,'#655c60');ball(0,.85,.82,.82,.43,.65,color);
+  for(const k of side){for(let i=0;i<3;i++)box(k*(1.05+i*.07),.45,.56-i*.7,1.22,.16,.21,'#c8b6a0');ball(k*1.45,1,1.24,.57,.25,.69,'#c6b8a1');point(k*1.6,1.02,1.72,.28,.75,'#d9c9b4');ball(k*.31,.99,1.39,.13,.09,.06,core);}
+  for(let i=0;i<6;i++){const a=i*.48+bob;ball(0,.85+2.15*Math.sin(a/1.9),-1.05-1.35*Math.sin(a),.31-i*.018,.29,.31,'#b3a18c');}break;
+ case 'thornmaw':
+  point(0,.18,0,1.85,3.8,'#4c5234');ball(0,2.85,.2,1.17,1.03,.92,color);
+  ball(0,2.95,1.05,.83,.38,.14,'#242b25');for(const k of side){box(k*1.2,.22,.52,1.62,.31,.8,'#6f5c3b');point(k*1.2,2.85+.3*k,0,.38,1.4,'#87a659');ball(k*.37,3.16,.97,.16,.1,.09,core);}
+  for(let i=0;i<7;i++)point((i-3)*.22,2.73,1.18,.1,.32,'#d3cb88');break;
+ case 'depthstalker':
+  for(let i=0;i<6;i++)ball(Math.sin(t*2-i*.6)*i*.11,1.32+bob-i*.105,-i*.45,1-i*.13,.59-i*.055,.58,color);
+  ball(0,1.4+bob,.65,.96,.67,.9,'#275568');ball(0,1.3+bob,1.4,.73,.28,.22,'#171f2b');point(.3,2.28+bob,.84,.07,.65,'#9fced2');ball(.31,2.99+bob,1.05,.19,.2,.2,core);
+  for(const k of side){wing([0,1+bob,-1],[k*1.95,.63+bob,-1.64],[0,1.17+bob,-2.41],'#6499a7');ball(k*.59,1.65+bob,1.18,.12,.15,.13,'#b8efe1');}break;
+ case 'mistwraith':
+  ball(0,2.4+bob,0,.48,1.17,.42,'#535478');ball(0,3.55+bob,.13,.43,.5,.41,color);
+  for(const k of side){for(let i=0;i<3;i++){const y=2.45+i*.34+bob,f=Math.sin(t*3)*.45;wing([0,y,0],[k*(1.55+i*.46),y+1.18,f],[k*(1.35+i*.22),y-.6,-f],'#8d9abf');}
+   point(k*.31,3.8+bob,.05,.075,.65,'#c3d4e2');ball(k*.18,3.62+bob,.46,.075,.11,.045,'#dfdbff');}break;
+ case 'emberhorn':
+  ball(0,1.42,-.35,1.08,.88,1.53,'#493f43');ball(0,1.49,.84,.85,.73,.84,color);
+  for(const k of side){for(const d of [-.71,.53])box(k*.62,.52,d,.46,1.02,.46,'#594546');point(k*.76,1.7,.87,.23,1.12,'#e39462');ball(k*.39,1.62,1.47,.12,.09,.042,core);}
+  for(let i=0;i<4;i++)point((i%2?1:-1)*.28,2,-.2-i*.29,.26,.65+.18*Math.sin(t*5+i),'#d86b43');break;
+ case 'skyreaver':
+  ball(0,2.3+bob,-.3,.51,.55,1.35,'#527595');ball(0,2.59+bob,.65,.42,.42,.67,color);point(0,2.81+bob,.57,.25,.9,'#b5d2e5');
+  for(const k of side){const f=Math.sin(t*2.2)*.8;wing([0,2.4+bob,0],[k*3.15,3.95+bob+f,-.52],[k*1.75,1.64+bob+f*.42,-1.13],'#739ac8');wing([.18*k,2.17+bob,-.75],[k*2.74,3.71+bob+f,-.7],[k*.6,2.17+bob,-2.58],'#cadce3');ball(k*.23,2.64+bob,1.14,.083,.08,.05,core);}break;
+ default:return false;
+ }
+ return true;
+}
 function monster(m,x,z,t,id='lantern',color='#b49bcf',scale=1,pose='idle',details={}){
  if(id==='egg'||id==='hollowherald')return baseMonster(m,x,z,t,id,color,scale,pose);
+ if(trialGuardian(m,x,z,t,id,color,pose))return;
  const part=new Mesh(m.low);part.detailRings=m.low?2:4;part.detailSides=m.low?5:8;part.smooth=true;const seed=[...id].reduce((a,c)=>a+c.charCodeAt(0),0),p=Motion.sample(pose,t,seed),body={lantern:'#b59ad9',twiggle:'#9bd683',pebblit:'#b5bfa9',dewbell:'#8bcee1',cindillo:'#d99e72',thornox:'#a3b879',sparkip:'#efcf74',mirejaw:'#7fae95',frostloom:'#b6dcef',hollowyrm:'#84759e'}[id]||color,c=details.variant==='moonlit'?'#dbe8f3':body,y=.74,wide=id==='mirejaw'?.64:id==='dewbell'?.44:.52;
  part.sphere(0,y,0,wide,id==='dewbell'?.57:.46,.43,c);
  for(const side of [-1,1]){part.sphere(side*.34,.17+Math.max(0,p.stride*side),.12,.17,.18,.22,c);part.sphere(side*.5,.65+p.arms*side,.05,.17,.25,.18,c);part.sphere(side*.3,y-.02,.4,.11,.06,.04,'#e7a9aa');}
