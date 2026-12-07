@@ -33,20 +33,31 @@ AREAS['guardian-trials']=dungeon('guardian-trials','Guardian Trials',[
 ]);
 const RESPAWN_MS=120_000;
 const packs=[['twiggle','pebblit','dewbell','thornox'],['twiggle','thornox','mirejaw','frostloom'],['dewbell','mirejaw','frostloom','pebblit'],['frostloom','sparkip','dewbell','thornox'],['cindillo','pebblit','sparkip','thornox'],['sparkip','frostloom','cindillo','dewbell']];
-const field=(floor,pack,level,points)=>points.map(([x,z],i)=>({id:floor+'-mob-'+(i+1),x,z,type:'encounter',enemy:pack[i%pack.length],level,respawn:true,label:'Aggro · '+(pack[i%pack.length][0].toUpperCase()+pack[i%pack.length].slice(1))+' · Lv '+level}));
+const field=(floor,pack,level,points)=>points.map(([x,z,ambush=false],i)=>({id:floor+'-mob-'+(i+1),x,z,type:'encounter',enemy:pack[i%pack.length],level,respawn:true,ambush,label:'Aggro · '+(pack[i%pack.length][0].toUpperCase()+pack[i%pack.length].slice(1))+' · Lv '+level}));
 const trialFloors=[['Bone Galleries','Ossuary Walk'],['Root Maze','Briar Terraces'],['Sunken Steps','Drowned Vault'],['Echo Cloister','Veiled Causeway'],['Ash Galleries','Magma Steps'],['Cloud Stair','Windbridges']];
+// Alternate corridor gaps by floor. Short branches create alcoves without sealing either stair.
+function maze(side,index){
+ const z1=7-index%3,z2=-1-(index%2),z3=-8+(index%3===2?1:0);
+ const wall=(dir,z,len)=>rect(dir*(16-len/2),z,len,1.2,3,'wall');
+ return {blocks:[
+  wall(side,z1,23),wall(-side,z2,23),wall(side,z3,23),
+  rect(side*6,z1-1.6,1.15,3,2.7,'wall'),
+  rect(-side*7,z2-1.7,1.15,3.1,2.7,'wall'),
+  rect(side*9,z3-1.65,1.15,3.2,2.7,'wall')
+ ],points:[[-side*8,10],[-side*10,z1-1.8,true],[side*10,z2-1.8,true],[-side*9,z3-2.1]]};
+}
 for(const [i,[id,name,place,level]] of BOSS_TRIALS.entries()){
  const room='trial-'+id,f1=room+'-1',f2=room+'-2',side=i%2?1:-1;
  const base=AREAS['guardian-trials'].spots.find(p=>p.id==='trial-door-'+id);base.to=f1;base.tz=12;base.label=place+' · F1 → F3';
  for(const [j,floor] of [f1,f2].entries()){
   const floorLevel=Math.max(4,level-(j===0?7:3)),prev=j===0?'guardian-trials':f1,next=j===0?f2:room;
-  const forwardZ=j===0?-13:-12, points=j===0?[[-9,7],[8,3],[-10,-6],[8,-9]]:[[-8,8],[9,5],[-9,-3],[9,-9]];
+  const forwardZ=j===0?-13:-12, layout=maze(j===0?side:-side,i+j);
   AREAS[floor]={id:floor,name:place+' · F'+(j+1)+': '+trialFloors[i][j],kind:'dungeon',size:16,spawn:{x:0,z:12},spots:[
    portal('back',0,14,prev,j===0?base.x:0,j===0?base.z+2:-11,j===0?'Guardian Trials':'Stairs up · F1'),
    portal('down',0,forwardZ,next,0,j===0?12:8,'Stairs down · F'+(j+2)),
    {id:floor+'-camp',x:-3,z:11,type:'checkpoint',label:'Safe checkpoint'},
-   ...field(floor,packs[i],floorLevel,points)
-  ],blocks:j===0?[rect(side*6,0,2,6,2.6,'ruin'),rect(-side*6,-7,2,5,2.4,'pillar'),rect(side*9,10,4,1.5,2,'ruin')]:[rect(-side*8,1,5,1.4,2,'ruin'),rect(side*6,-5,1.4,5,2.9,'pillar'),rect(-side*8,-9,2,2,2.8,'pillar')]};
+   ...field(floor,packs[i],floorLevel,layout.points)
+  ],blocks:layout.blocks,maze:true};
  }
 
  AREAS[room]=dungeon(room,place+' · F3: Guardian Chamber',[
@@ -121,13 +132,13 @@ function path(area,start,end){
  while(cursor<open.length&&cursor<5000){const p=open[cursor++],pk=key(p);if(pk===bk){const result=[b];let k=bk;while(k!==ak){const prev=came.get(k);if(!prev)return [];result.push(prev);k=key(prev);}result.reverse();if(!collides(area,end.x,end.z))result.push({x:end.x,z:end.z});return result;}
  for(const [dx,dz]of [[1,0],[-1,0],[0,1],[0,-1]]){const n={x:p.x+dx,z:p.z+dz},nk=key(n);if(!seen.has(nk)&&!collides(area,n.x,n.z)){seen.add(nk);came.set(nk,p);open.push(n);}}}return [];
 }
-function availableSpots(s,now=Date.now()){const a=ensure(s),list=[...AREAS[a.area].spots];if(a.area==='ranch')for(let i=0;i<(s.ranch?.plots.length||3);i++)list.push({id:'crop-'+i,x:-2+(i%3)*2,z:-5+Math.floor(i/3)*2,type:'crop',index:i,label:'Moonberry field '+(i+1)});return list.filter(p=>!remainingSpawn(s,p,now)&&!has(s,'win:'+p.id)&&!has(s,'rescue:'+p.id)&&!has(s,'chest:'+p.id));}
+function availableSpots(s,now=Date.now(),includeHidden=false){const a=ensure(s),list=[...AREAS[a.area].spots];if(a.area==='ranch')for(let i=0;i<(s.ranch?.plots.length||3);i++)list.push({id:'crop-'+i,x:-2+(i%3)*2,z:-5+Math.floor(i/3)*2,type:'crop',index:i,label:'Moonberry field '+(i+1)});return list.filter(p=>(includeHidden||!p.ambush)&&!remainingSpawn(s,p,now)&&!has(s,'win:'+p.id)&&!has(s,'rescue:'+p.id)&&!has(s,'chest:'+p.id));}
 function nearest(s,max=2.3){const a=ensure(s);return availableSpots(s).map(p=>({...p,distance:Math.hypot(a.x-p.x,a.z-p.z)})).filter(p=>p.distance<=max).sort((p,q)=>p.distance-q.distance)[0]||null;}
 function tapSpot(s,point){if(!point||![point.x,point.z].every(Number.isFinite))return null;return availableSpots(s).map(p=>({...p,distance:Math.hypot(point.x-p.x,point.z-p.z)})).filter(p=>p.distance<=(p.type==='boss'?2:1.25)).sort((a,b)=>a.distance-b.distance)[0]||null;}
 function encounterBlock(s,spot){if(s.battle)return'Finish the current encounter or retreat first.';if(!spot||!['encounter','boss'].includes(spot.type))return'No encounter is available.';if(remainingSpawn(s,spot))return'This wild monster is respawning.';if(has(s,'win:'+spot.id))return'This guardian is already cleared. Continue to the next room.';if(!s.stage)return'Hatch your starter at the ranch before fighting.';if(s.sleeping)return'Your companion is sleeping. Open Bag to wake it before fighting.';const need=spot.need??(spot.type==='boss'?3:1);if(s.level<need)return'Reach level '+need+' before facing '+(spot.name||'the Hollow Herald')+'. Claim completed quests in the Journal for EXP.';if(s.hp<15||s.energy<8)return'You need at least 15 HP and 8 energy to fight. Open Bag for a potion, energy snack, or rest.';return'';}
 function aggro(s,now=Date.now()){
  if(s.battle||!s.stage||s.sleeping||s.hp<15||s.energy<8)return null;
- const a=ensure(s),near=availableSpots(s,now).filter(p=>p.respawn).map(p=>({p,d:Math.hypot(p.x-a.x,p.z-a.z)})).filter(v=>v.d<=2.1).sort((x,y)=>x.d-y.d);
+ const a=ensure(s),near=availableSpots(s,now,true).filter(p=>p.respawn).map(p=>({p,d:Math.hypot(p.x-a.x,p.z-a.z)})).filter(v=>v.d<=2.1).sort((x,y)=>x.d-y.d);
  return near.find(({p,d})=>Array.from({length:Math.round(d*5)},(_,i)=>i+1).every((k,_,samples)=>{
   const f=k/(samples.length+1);return !collides(a.area,a.x+(p.x-a.x)*f,a.z+(p.z-a.z)*f,.07);
  }))?.p||null;
@@ -145,8 +156,17 @@ function interact(s,p,E,R){if(!p)return'Walk closer to an object or NPC.';if(s.b
  if(p.type==='crop'){const c=s.ranch?.plots[p.index];return R.farm(s,p.index,!c?'plant':!c.watered?'water':'harvest');}
  if(p.npc)flag(s,'talk:'+p.npc);return null;
 }
-function restoreCheckpoint(s){const a=ensure(s),p=a.checkpoint;a.area=p.area;a.x=p.x;a.z=p.z;return AREAS[a.area].name;}
+function safePosition(area,pos){
+ if(!collides(area,pos.x,pos.z))return{x:pos.x,z:pos.z};
+ const map=AREAS[area];let best=map.spawn,d=Math.hypot(pos.x-best.x,pos.z-best.z);
+ for(let x=-map.size+1;x<map.size;x++)for(let z=-map.size+1;z<map.size;z++){
+  const n=Math.hypot(x-pos.x,z-pos.z);
+  if(n<d&&!collides(area,x,z)){d=n;best={x,z};}
+ }
+ return {...best};
+}
+function restoreCheckpoint(s){const a=ensure(s),p=a.checkpoint;a.area=p.area;Object.assign(a,safePosition(p.area,p));return AREAS[a.area].name;}
 function portrait(id,mood='calm'){const art=typeof module!=='undefined'?require('./ui-art.js'):root.GhostIllustrations;if(art?.NPC_ROWS&&Object.hasOwn(art.NPC_ROWS,id))return art.portrait(id,mood,NPCS[id]?.name||id);const p=NPCS[id]||NPCS.kat,row=p.row??2,col=Math.max(0,['calm','happy','determined','worried'].indexOf(mood));return`<span class="canon-portrait" role="img" aria-label="${p.name}, ${mood}" style="background-position:${col*100/3}% ${row*50}%"></span>`;}
 function dialogue(s,id){const n=NPCS[id]||NPCS.kat;flag(s,'talk:'+id);const lines={mara:['That farm was left to you, not to the council. Take the south road. Mend one field before you try to mend the world.','A strange mark was found near the ruins. I will keep Mossbell safe while you investigate.'],kat:['Welcome to Mossbell! I’m Kat. Start at the ranch, choose an affinity and care for the egg. Your companion chooses its own shape.','The Null Order is searching the ruins for First Heart fragments. Watch the Herald’s warning: its third attack is the dangerous one.'],tobin:['Parents must be adults, well rested, and compatible. Breeding is a promise to two creatures, not a way to use them up.','Level 5, 30 bond, 30 energy, a matching habitat and a breeding treat. Both parents stay home.'],seren:['Strength without recovery makes a frightened fighter. Choose one stat and practice carefully.','Training points and level EXP grow separately. Do not rush a tired companion.'],vey:['A black mark? I have seen that pattern on crates bound for the Null Order. I would rather sell you food than answers.','Bring basic supplies. Aether Snares need a weakened monster; a knockout cannot recruit one.'],light:['The First Heart broke before our story was written. The Dark Protector remembers the same night differently.','Nythera was a name spoken before this village existed. The Dark Force carries her will; it does not define the Dark Protector.'],dark:['Do not mistake my shadow for corruption. I protect the creatures the Light could not reach.','Nihiloth is a wound in this world. A wound is not always the hand that made it.']};return{id,name:n.name,role:n.role,lines:lines[id]||['The trail ahead is not ready yet.'],expression:id==='dark'?'determined':'calm'};}
-const api={RESPAWN_MS,remainingSpawn,resolveSpawn,foeStats,aggro,BOSS_TRIALS,TITLES,CAMPAIGN,NPCS,FACTIONS,FUTURE_NPCS,AREAS,QUESTS,ensure,valid,has,flag,quest,objective,claim,collides,move,conversationStage,path,availableSpots,tapSpot,encounterBlock,nearest,gate,travel,phase,encounter,recordWin,interact,restoreCheckpoint,portrait,dialogue};if(typeof module!=='undefined')module.exports=api;else root.GhostWorldCore=api;
+const api={safePosition,RESPAWN_MS,remainingSpawn,resolveSpawn,foeStats,aggro,BOSS_TRIALS,TITLES,CAMPAIGN,NPCS,FACTIONS,FUTURE_NPCS,AREAS,QUESTS,ensure,valid,has,flag,quest,objective,claim,collides,move,conversationStage,path,availableSpots,tapSpot,encounterBlock,nearest,gate,travel,phase,encounter,recordWin,interact,restoreCheckpoint,portrait,dialogue};if(typeof module!=='undefined')module.exports=api;else root.GhostWorldCore=api;
 })(typeof window!=='undefined'?window:globalThis);

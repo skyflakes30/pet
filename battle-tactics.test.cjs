@@ -38,7 +38,7 @@ test('all 60 repeatable dungeon spawns persist their own exact 120-second cooldo
   assert.ok(E.valid(structuredClone(s)));b.hp=1;const gold=s.gold;E.turn(s,'attack',zero);W.recordWin(s,b);
   const end=s.adventure.respawns[p.id];assert.ok(end-Date.now()>119_000);
   assert.ok(s.gold>gold);assert.equal(s.battle,null);assert.equal(W.has(s,'win:'+p.id),false);
-  assert.match(W.encounter(s,p,E),/respawning/);assert.ok(!W.availableSpots(s,end-1).includes(p));assert.ok(W.availableSpots(s,end).includes(p));
+  assert.match(W.encounter(s,p,E),/respawning/);assert.ok(!W.availableSpots(s,end-1,true).includes(p));assert.ok(W.availableSpots(s,end,true).includes(p));
   const restored=structuredClone(s);assert.ok(E.valid(restored));assert.equal(W.remainingSpawn(restored,p,end-1),1);
   restored.adventure.respawns[p.id]=Date.now()-1;W.encounter(restored,p,E);const reward=restored.gold;restored.battle.hp=1;E.turn(restored,'attack',zero);
   assert.ok(restored.gold>reward);
@@ -53,4 +53,25 @@ test('aggro ignores dead spawns, walls, distant targets, uncared or unhatched co
  Object.assign(s.adventure,{x:0,z:8});assert.equal(W.aggro(s,now+120000),null);
  area.blocks.push({x:p.x,z:p.z+.5,w:2,d:.25});
  try{Object.assign(s.adventure,{x:p.x,z:p.z+1});assert.equal(W.aggro(s,now+120000),null);}finally{area.blocks.pop();}
+});
+test('all 12 trial mazes force detours, keep both stairs open, and have concealed ambushes off the safe spawn',()=>{
+ const maps=Object.values(W.AREAS).filter(a=>a.maze);assert.equal(maps.length,12);
+ for(const a of maps){
+  const s=ready();Object.assign(s.adventure,{area:a.id,...a.spawn});
+  const down=a.spots.find(p=>p.id==='down'),up=a.spots.find(p=>p.id==='back');
+  const route=W.path(a.id,a.spawn,down);assert.ok(route.length>45,a.id);
+  assert.ok(W.path(a.id,down,up).length>45,a.id);
+  assert.equal(W.aggro(s),null);
+  const traps=a.spots.filter(p=>p.ambush);assert.equal(traps.length,2);
+  for(const p of traps){
+   assert.ok(!W.availableSpots(s).includes(p));
+   assert.ok(!W.availableSpots(s,Date.now(),true).every(v=>v.id!==p.id));
+   assert.ok(W.path(a.id,a.spawn,p).length>0);
+   Object.assign(s.adventure,{x:p.x,z:p.z});assert.equal(W.aggro(s)?.id,p.id);
+   assert.notEqual(W.tapSpot(s,p)?.id,p.id);
+  }
+  const wall=a.blocks[0];assert.ok(W.collides(a.id,wall.x,wall.z));
+  const safe=W.safePosition(a.id,wall);assert.ok(!W.collides(a.id,safe.x,safe.z));
+  assert.deepEqual(W.safePosition(a.id,a.spawn),a.spawn);
+ }
 });
