@@ -61,3 +61,5 @@ body:has(.world3d) .title-row{display:none}body:has(.world3d) main{max-width:144
 /* Cottage workbench controls stay comfortable on narrow touch screens. */
 .home-themes{display:flex;gap:8px;flex-wrap:wrap}.home-themes button[aria-pressed=true]{background:#c9b17c;color:#183334}.world3d-panel select{min-height:44px;font-size:16px;width:100%;margin:8px 0 16px}.world3d-hud [data-account-open]{font-size:12px;min-height:36px}.wallet [data-account-open]{min-height:40px;padding:7px 10px;font-size:12px}
 .world3d-hud>div:first-child{padding-right:135px}@media(max-width:900px),(pointer:coarse){.world3d-hud>div:first-child{padding-right:135px}.world3d-hud h2{font-size:17px!important}}
+
+.world-tactics-advice{margin:.35rem 0;font-size:.77rem;line-height:1.3}.world3d-battle [data-world-auto][aria-pressed=true]{border-color:#e6bf70;color:#ffe6a3}

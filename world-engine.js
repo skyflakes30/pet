@@ -31,14 +31,45 @@ AREAS['guardian-trials']=dungeon('guardian-trials','Guardian Trials',[
  {id:'trials-checkpoint',x:0,z:6,type:'checkpoint',label:'Guardian Trials checkpoint'},
  ...BOSS_TRIALS.map(([id,name,place,level],i)=>portal('trial-door-'+id,i%2?5:-5,4-Math.floor(i/2)*5,'trial-'+id,0,8,place+' · level '+level))
 ]);
+const RESPAWN_MS=120_000;
+const packs=[['twiggle','pebblit','dewbell','thornox'],['twiggle','thornox','mirejaw','frostloom'],['dewbell','mirejaw','frostloom','pebblit'],['frostloom','sparkip','dewbell','thornox'],['cindillo','pebblit','sparkip','thornox'],['sparkip','frostloom','cindillo','dewbell']];
+const field=(floor,pack,level,points)=>points.map(([x,z],i)=>({id:floor+'-mob-'+(i+1),x,z,type:'encounter',enemy:pack[i%pack.length],level,respawn:true,label:'Aggro · '+(pack[i%pack.length][0].toUpperCase()+pack[i%pack.length].slice(1))+' · Lv '+level}));
+const trialFloors=[['Bone Galleries','Ossuary Walk'],['Root Maze','Briar Terraces'],['Sunken Steps','Drowned Vault'],['Echo Cloister','Veiled Causeway'],['Ash Galleries','Magma Steps'],['Cloud Stair','Windbridges']];
 for(const [i,[id,name,place,level]] of BOSS_TRIALS.entries()){
- const room='trial-'+id,side=i%2?1:-1;
- AREAS[room]=dungeon(room,place,[
-  portal('back',0,10,'guardian-trials',0,8,'Guardian Trials'),
+ const room='trial-'+id,f1=room+'-1',f2=room+'-2',side=i%2?1:-1;
+ const base=AREAS['guardian-trials'].spots.find(p=>p.id==='trial-door-'+id);base.to=f1;base.tz=12;base.label=place+' · F1 → F3';
+ for(const [j,floor] of [f1,f2].entries()){
+  const floorLevel=Math.max(4,level-(j===0?7:3)),prev=j===0?'guardian-trials':f1,next=j===0?f2:room;
+  const forwardZ=j===0?-13:-12, points=j===0?[[-9,7],[8,3],[-10,-6],[8,-9]]:[[-8,8],[9,5],[-9,-3],[9,-9]];
+  AREAS[floor]={id:floor,name:place+' · F'+(j+1)+': '+trialFloors[i][j],kind:'dungeon',size:16,spawn:{x:0,z:12},spots:[
+   portal('back',0,14,prev,j===0?base.x:0,j===0?base.z+2:-11,j===0?'Guardian Trials':'Stairs up · F1'),
+   portal('down',0,forwardZ,next,0,j===0?12:8,'Stairs down · F'+(j+2)),
+   {id:floor+'-camp',x:-3,z:11,type:'checkpoint',label:'Safe checkpoint'},
+   ...field(floor,packs[i],floorLevel,points)
+  ],blocks:j===0?[rect(side*6,0,2,6,2.6,'ruin'),rect(-side*6,-7,2,5,2.4,'pillar'),rect(side*9,10,4,1.5,2,'ruin')]:[rect(-side*8,1,5,1.4,2,'ruin'),rect(side*6,-5,1.4,5,2.9,'pillar'),rect(-side*8,-9,2,2,2.8,'pillar')]};
+ }
+
+ AREAS[room]=dungeon(room,place+' · F3: Guardian Chamber',[
+  portal('back',0,10,f2,0,-10,'Stairs up · F2'),
   {id:'trial-checkpoint-'+id,x:-3,z:6,type:'checkpoint',label:place+' checkpoint'},
   {id:'guardian-'+id,x:0,z:-3,type:'boss',enemy:id,need:level,name,label:name+' · level '+level},
   {id:'cache-'+id,x:5,z:-7,type:'chest',label:'Guardian cache',gate:'guardian-'+id}
  ],[rect(side*5,0,2,4,1.8,'ruin'),rect(-side*5,-4,2,2,2.5,'pillar')]);
+}
+for(const [i,points] of [[[-5,0],[6,-3],[-6,-7]],[[-5,2],[6,-2],[6,-6]],[[-5,0],[5,0],[-4,-6]],[[-6,0],[6,0],[-5,-7]]].entries()){
+ const a=AREAS['ruins'+(i+1)];a.spots.push(...field(a.id,packs[i],i+1,points));
+}
+const SPAWN_IDS=new Set(Object.values(AREAS).flatMap(a=>a.spots.filter(p=>p.respawn).map(p=>p.id)));
+function remainingSpawn(s,p,now=Date.now()){return p?.respawn?Math.min(RESPAWN_MS,Math.max(0,(s.adventure?.respawns?.[p.id]??0)-now)):0;}
+function encounterSpot(b){return AREAS[b?.world?.area]?.spots.find(p=>p.id===b.world.id);}
+function foeStats(b,m){
+ const p=encounterSpot(b);if(!p?.respawn)return m;
+ const level=p.level;
+ return {...m,hp:m.hp+Math.floor((level-1)*4.15),atk:m.atk+Math.floor((level-1)*.8),xp:Math.max(24,Math.round(level*13+m.xp*.65)),gold:m.gold+Math.floor(level*.7)};
+}
+function resolveSpawn(s,b,now=Date.now()){
+ const spot=encounterSpot(b);if(!spot?.respawn)return;
+ const a=ensure(s);a.respawns??={};a.respawns[spot.id]=now+RESPAWN_MS;
 }
 const QUESTS=[
 {id:'main-01',chapter:1,title:TITLES[0],text:'Speak to Mara in Mossbell, then visit the abandoned ranch.',gold:15,xp:10,ready:s=>has(s,'talk:mara')&&has(s,'visit:ranch')},
@@ -72,7 +103,7 @@ for(const [species,title,text,condition]of PERSONAL)QUESTS.push({id:'companion-'
 function ensure(s){if(!s.adventure)s.adventure={version:1,area:'village',x:0,z:8,flags:[],claimed:[],chapter:0,checkpoint:{area:'village',x:0,z:8}};return s.adventure;}
 function has(s,key){return !!s.adventure?.flags.includes(key);}
 function flag(s,key){const a=ensure(s);if(!a.flags.includes(key))a.flags.push(key);}
-function valid(a){return !!a&&a.version===1&&!!AREAS[a.area]&&['x','z'].every(k=>Number.isFinite(a[k])&&Math.abs(a[k])<=20)&&Array.isArray(a.flags)&&a.flags.length<=500&&a.flags.every(x=>typeof x==='string'&&x.length<=100)&&new Set(a.flags).size===a.flags.length&&Array.isArray(a.claimed)&&a.claimed.every(x=>QUESTS.some(q=>q.id===x))&&new Set(a.claimed).size===a.claimed.length&&Number.isInteger(a.chapter)&&a.chapter>=0&&a.chapter<=10&&!!AREAS[a.checkpoint?.area]&&Number.isFinite(a.checkpoint?.x)&&Number.isFinite(a.checkpoint?.z)&&Math.abs(a.checkpoint.x)<=20&&Math.abs(a.checkpoint.z)<=20;}
+function valid(a){return !!a&&a.version===1&&!!AREAS[a.area]&&['x','z'].every(k=>Number.isFinite(a[k])&&Math.abs(a[k])<=20)&&Array.isArray(a.flags)&&a.flags.length<=500&&a.flags.every(x=>typeof x==='string'&&x.length<=100)&&new Set(a.flags).size===a.flags.length&&Array.isArray(a.claimed)&&a.claimed.every(x=>QUESTS.some(q=>q.id===x))&&new Set(a.claimed).size===a.claimed.length&&Number.isInteger(a.chapter)&&a.chapter>=0&&a.chapter<=10&&(a.respawns===undefined||!!a.respawns&&typeof a.respawns==='object'&&!Array.isArray(a.respawns)&&Object.entries(a.respawns).every(([k,v])=>SPAWN_IDS.has(k)&&Number.isSafeInteger(v)&&v>0&&v<=8_640_000_000_000_000))&&!!AREAS[a.checkpoint?.area]&&Number.isFinite(a.checkpoint?.x)&&Number.isFinite(a.checkpoint?.z)&&Math.abs(a.checkpoint.x)<=20&&Math.abs(a.checkpoint.z)<=20;}
 function quest(s){const a=ensure(s);return QUESTS.find(q=>q.chapter===a.chapter+1&&!a.claimed.includes(q.id))||null;}
 function objective(s){const q=quest(s),a=ensure(s);if(!q)return{action:'journal',label:'Act I complete'};if(q.ready(s))return{action:'journal',label:'Claim your chapter reward'};let destination;
  switch(q.chapter){case 1:destination=!has(s,'talk:mara')?['village','mara']:['ranch','hatchery'];break;case 2:destination=['ranch','hatchery'];break;case 3:return{action:'bag',label:'Name and care for your companion'};case 4:destination=['ranch','crop-0'];break;case 5:destination=['ranch','nursery'];break;case 6:destination=['ranch','training'];break;case 7:destination=['village','vey'];break;case 8:destination=['ruins2','heart-pump'];break;case 9:destination=!has(s,'win:archive-elite')?['ruins3','archive-elite']:!has(s,'rescue:lost-companion')?['ruins3','lost-companion']:['ruins3','memory'];break;case 10:destination=['ruins4','hollow-herald'];break;}
@@ -90,15 +121,22 @@ function path(area,start,end){
  while(cursor<open.length&&cursor<5000){const p=open[cursor++],pk=key(p);if(pk===bk){const result=[b];let k=bk;while(k!==ak){const prev=came.get(k);if(!prev)return [];result.push(prev);k=key(prev);}result.reverse();if(!collides(area,end.x,end.z))result.push({x:end.x,z:end.z});return result;}
  for(const [dx,dz]of [[1,0],[-1,0],[0,1],[0,-1]]){const n={x:p.x+dx,z:p.z+dz},nk=key(n);if(!seen.has(nk)&&!collides(area,n.x,n.z)){seen.add(nk);came.set(nk,p);open.push(n);}}}return [];
 }
-function availableSpots(s){const a=ensure(s),list=[...AREAS[a.area].spots];if(a.area==='ranch')for(let i=0;i<(s.ranch?.plots.length||3);i++)list.push({id:'crop-'+i,x:-2+(i%3)*2,z:-5+Math.floor(i/3)*2,type:'crop',index:i,label:'Moonberry field '+(i+1)});return list.filter(p=>!has(s,'win:'+p.id)&&!has(s,'rescue:'+p.id)&&!has(s,'chest:'+p.id));}
+function availableSpots(s,now=Date.now()){const a=ensure(s),list=[...AREAS[a.area].spots];if(a.area==='ranch')for(let i=0;i<(s.ranch?.plots.length||3);i++)list.push({id:'crop-'+i,x:-2+(i%3)*2,z:-5+Math.floor(i/3)*2,type:'crop',index:i,label:'Moonberry field '+(i+1)});return list.filter(p=>!remainingSpawn(s,p,now)&&!has(s,'win:'+p.id)&&!has(s,'rescue:'+p.id)&&!has(s,'chest:'+p.id));}
 function nearest(s,max=2.3){const a=ensure(s);return availableSpots(s).map(p=>({...p,distance:Math.hypot(a.x-p.x,a.z-p.z)})).filter(p=>p.distance<=max).sort((p,q)=>p.distance-q.distance)[0]||null;}
 function tapSpot(s,point){if(!point||![point.x,point.z].every(Number.isFinite))return null;return availableSpots(s).map(p=>({...p,distance:Math.hypot(point.x-p.x,point.z-p.z)})).filter(p=>p.distance<=(p.type==='boss'?2:1.25)).sort((a,b)=>a.distance-b.distance)[0]||null;}
-function encounterBlock(s,spot){if(s.battle)return'Finish the current encounter or retreat first.';if(!spot||!['encounter','boss'].includes(spot.type))return'No encounter is available.';if(has(s,'win:'+spot.id))return'This guardian is already cleared. Continue to the next room.';if(!s.stage)return'Hatch your starter at the ranch before fighting.';if(s.sleeping)return'Your companion is sleeping. Open Bag to wake it before fighting.';const need=spot.need??(spot.type==='boss'?3:1);if(s.level<need)return'Reach level '+need+' before facing '+(spot.name||'the Hollow Herald')+'. Claim completed quests in the Journal for EXP.';if(s.hp<15||s.energy<8)return'You need at least 15 HP and 8 energy to fight. Open Bag for a potion, energy snack, or rest.';return'';}
+function encounterBlock(s,spot){if(s.battle)return'Finish the current encounter or retreat first.';if(!spot||!['encounter','boss'].includes(spot.type))return'No encounter is available.';if(remainingSpawn(s,spot))return'This wild monster is respawning.';if(has(s,'win:'+spot.id))return'This guardian is already cleared. Continue to the next room.';if(!s.stage)return'Hatch your starter at the ranch before fighting.';if(s.sleeping)return'Your companion is sleeping. Open Bag to wake it before fighting.';const need=spot.need??(spot.type==='boss'?3:1);if(s.level<need)return'Reach level '+need+' before facing '+(spot.name||'the Hollow Herald')+'. Claim completed quests in the Journal for EXP.';if(s.hp<15||s.energy<8)return'You need at least 15 HP and 8 energy to fight. Open Bag for a potion, energy snack, or rest.';return'';}
+function aggro(s,now=Date.now()){
+ if(s.battle||!s.stage||s.sleeping||s.hp<15||s.energy<8)return null;
+ const a=ensure(s),near=availableSpots(s,now).filter(p=>p.respawn).map(p=>({p,d:Math.hypot(p.x-a.x,p.z-a.z)})).filter(v=>v.d<=2.1).sort((x,y)=>x.d-y.d);
+ return near.find(({p,d})=>Array.from({length:Math.round(d*5)},(_,i)=>i+1).every((k,_,samples)=>{
+  const f=k/(samples.length+1);return !collides(a.area,a.x+(p.x-a.x)*f,a.z+(p.z-a.z)*f,.07);
+ }))?.p||null;
+}
 function gate(s,id){return !id||has(s,'switch:'+id)||has(s,'win:'+id);}
 function travel(s,p){if(s.battle||!p||!AREAS[p.to]||!gate(s,p.gate))return'The passage is sealed. Clear its mechanism or guardian first.';const a=ensure(s);a.area=p.to;a.x=p.tx;a.z=p.tz;flag(s,'visit:'+p.to);if(p.to==='ranch'||p.to==='village')a.checkpoint={area:p.to,x:p.tx,z:p.tz};return AREAS[p.to].name;}
 function phase(hp,max){return hp>max*2/3?1:hp>max/3?2:3;}
-function encounter(s,spot,E){const blocked=encounterBlock(s,spot);if(blocked)return blocked;const index=E.MONSTERS.findIndex(m=>m.id===spot.enemy);if(index<0)return'Encounter data is unavailable.';const msg=E.encounter(s,0,()=>0,index);if(!s.battle)return msg;s.battle.enemy=index;s.battle.hp=E.MONSTERS[index].hp;s.battle.world={area:ensure(s).area,id:spot.id};if(spot.type==='boss')s.battle.phase=1;s.battle.log=['The '+E.MONSTERS[index].name+' confronts you.'];return s.battle.log[0];}
-function recordWin(s,b){if(b?.world&&(b.hp===0||b.capture?.outcome==='caught'))flag(s,'win:'+b.world.id);}
+function encounter(s,spot,E){const blocked=encounterBlock(s,spot);if(blocked)return blocked;const index=E.MONSTERS.findIndex(m=>m.id===spot.enemy);if(index<0)return'Encounter data is unavailable.';const msg=E.encounter(s,0,()=>0,index);if(!s.battle)return msg;s.battle.enemy=index;s.battle.world={area:ensure(s).area,id:spot.id};s.battle.hp=foeStats(s.battle,E.MONSTERS[index]).hp;if(spot.type==='boss')s.battle.phase=1;s.battle.log=['The '+E.MONSTERS[index].name+' confronts you.'];return s.battle.log[0];}
+function recordWin(s,b){if(b?.world&&!encounterSpot(b)?.respawn&&(b.hp===0||b.capture?.outcome==='caught'))flag(s,'win:'+b.world.id);}
 function interact(s,p,E,R){if(!p)return'Walk closer to an object or NPC.';if(s.battle)return'Finish the encounter first.';const a=ensure(s);if(p.type==='portal')return travel(s,p);if(p.gate&&!gate(s,p.gate))return'Clear the guardian first.';if(p.type==='switch'){if(has(s,'switch:'+p.id))return'The waterwheel is already restored.';if(!s.stage)return'Bring your companion. Any starter can restore this mechanism.';if(s.energy<5)return'Your companion needs 5 energy. Rest or use an energy snack.';s.energy-=5;flag(s,'switch:'+p.id);return(s.ranch?.active?.element||'Your companion')+' resonates with the pump. Its hand-crank provides the missing elements. Passage restored.';}
  if(p.type==='chest'){if(has(s,'chest:'+p.id))return'This cache is empty.';flag(s,'chest:'+p.id);s.gold+=12;R.ensure(s).inventory.small++;return'Explorer cache: +12 gold and a small potion.';}
  if(p.type==='rescue'){if(has(s,'rescue:'+p.id))return'The companion is already safe.';if(!has(s,'win:archive-elite'))return'The archive elite blocks the cage. Defeat it first.';const r=R.ensure(s),id=E.MONSTERS.find(m=>!m.boss&&m.id!=='hollowyrm'&&r.active?.species!==m.id&&!r.pets.some(p=>p.meta.species===m.id))?.id;if(!id){flag(s,'rescue:'+p.id);return'Every eligible species is already safe at your ranch. The empty cage is secured.';}if(!R.recruit(s,id))return'Make room at the ranch before rescuing this companion.';flag(s,'rescue:'+p.id);return'Rescued '+E.MONSTERS.find(m=>m.id===id).name+'! This is a one-time quest rescue; wild monsters still require snares.';}
@@ -110,5 +148,5 @@ function interact(s,p,E,R){if(!p)return'Walk closer to an object or NPC.';if(s.b
 function restoreCheckpoint(s){const a=ensure(s),p=a.checkpoint;a.area=p.area;a.x=p.x;a.z=p.z;return AREAS[a.area].name;}
 function portrait(id,mood='calm'){const art=typeof module!=='undefined'?require('./ui-art.js'):root.GhostIllustrations;if(art?.NPC_ROWS&&Object.hasOwn(art.NPC_ROWS,id))return art.portrait(id,mood,NPCS[id]?.name||id);const p=NPCS[id]||NPCS.kat,row=p.row??2,col=Math.max(0,['calm','happy','determined','worried'].indexOf(mood));return`<span class="canon-portrait" role="img" aria-label="${p.name}, ${mood}" style="background-position:${col*100/3}% ${row*50}%"></span>`;}
 function dialogue(s,id){const n=NPCS[id]||NPCS.kat;flag(s,'talk:'+id);const lines={mara:['That farm was left to you, not to the council. Take the south road. Mend one field before you try to mend the world.','A strange mark was found near the ruins. I will keep Mossbell safe while you investigate.'],kat:['Welcome to Mossbell! I’m Kat. Start at the ranch, choose an affinity and care for the egg. Your companion chooses its own shape.','The Null Order is searching the ruins for First Heart fragments. Watch the Herald’s warning: its third attack is the dangerous one.'],tobin:['Parents must be adults, well rested, and compatible. Breeding is a promise to two creatures, not a way to use them up.','Level 5, 30 bond, 30 energy, a matching habitat and a breeding treat. Both parents stay home.'],seren:['Strength without recovery makes a frightened fighter. Choose one stat and practice carefully.','Training points and level EXP grow separately. Do not rush a tired companion.'],vey:['A black mark? I have seen that pattern on crates bound for the Null Order. I would rather sell you food than answers.','Bring basic supplies. Aether Snares need a weakened monster; a knockout cannot recruit one.'],light:['The First Heart broke before our story was written. The Dark Protector remembers the same night differently.','Nythera was a name spoken before this village existed. The Dark Force carries her will; it does not define the Dark Protector.'],dark:['Do not mistake my shadow for corruption. I protect the creatures the Light could not reach.','Nihiloth is a wound in this world. A wound is not always the hand that made it.']};return{id,name:n.name,role:n.role,lines:lines[id]||['The trail ahead is not ready yet.'],expression:id==='dark'?'determined':'calm'};}
-const api={BOSS_TRIALS,TITLES,CAMPAIGN,NPCS,FACTIONS,FUTURE_NPCS,AREAS,QUESTS,ensure,valid,has,flag,quest,objective,claim,collides,move,conversationStage,path,availableSpots,tapSpot,encounterBlock,nearest,gate,travel,phase,encounter,recordWin,interact,restoreCheckpoint,portrait,dialogue};if(typeof module!=='undefined')module.exports=api;else root.GhostWorldCore=api;
+const api={RESPAWN_MS,remainingSpawn,resolveSpawn,foeStats,aggro,BOSS_TRIALS,TITLES,CAMPAIGN,NPCS,FACTIONS,FUTURE_NPCS,AREAS,QUESTS,ensure,valid,has,flag,quest,objective,claim,collides,move,conversationStage,path,availableSpots,tapSpot,encounterBlock,nearest,gate,travel,phase,encounter,recordWin,interact,restoreCheckpoint,portrait,dialogue};if(typeof module!=='undefined')module.exports=api;else root.GhostWorldCore=api;
 })(typeof window!=='undefined'?window:globalThis);
